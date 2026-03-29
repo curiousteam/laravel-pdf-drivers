@@ -1,146 +1,148 @@
-# Driver-based PDF generator for Laravel (mPDF, Dompdf, Html2Pdf) with a unified API.
+# Laravel PDF Drivers
 
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/curiousteam/laravel-pdf-drivers.svg?style=flat-square)](https://packagist.org/packages/curiousteam/laravel-pdf-drivers)
-[![Total Downloads](https://img.shields.io/packagist/dt/curiousteam/laravel-pdf-drivers.svg?style=flat-square)](https://packagist.org/packages/curiousteam/laravel-pdf-drivers)
+A robust, configurable, **driver-based PDF manager** for Laravel applications.
 
-A simple, driver-based PDF generation manager for Laravel.  
-Supports multiple PDF libraries (drivers) such as **mPDF**, **Dompdf**, **TCPDF**, and more.  
+This package provides a unified API over multiple PDF engines:
+
+- **mPDF** (default, required dependency)
+- **Dompdf** (optional)
+- **Html2Pdf** (optional)
+- **Custom drivers** (your own classes)
+
+---
+
+## Why this package?
+
+- ✅ One API for multiple PDF engines
+- ✅ Runtime driver switching (`Pdf::driver('...')`)
+- ✅ Fallback driver support
+- ✅ Config-driven custom driver registration
+- ✅ Better dependency guards with clear exceptions
+- ✅ Laravel **11, 12, and 13** compatibility
+
+---
 
 ## Installation
-
-You can install the package via composer:
 
 ```bash
 composer require curiousteam/laravel-pdf-drivers
 ```
 
-You can publish the config file with:
+Publish config:
 
 ```bash
 php artisan vendor:publish --provider="Curiousteam\LaravelPdfDrivers\PdfServiceProvider" --tag="config"
 ```
 
-If you are on Laravel < 5.5, you need to manually register the service provider:
+Optional engines:
+
+```bash
+composer require dompdf/dompdf
+composer require spipu/html2pdf
+```
+
+---
+
+## Quick Start
 
 ```php
-// config/app.php
-'providers' => [
-    Curiousteam\LaravelPdfDrivers\PdfServiceProvider::class,
-],
+use Curiousteam\LaravelPdfDrivers\Facades\Pdf;
+
+Route::get('/report.pdf', function () {
+    $html = view('pdf.report', ['title' => 'Monthly Report'])->render();
+
+    return Pdf::loadHtml($html)->download('report.pdf');
+});
+```
+
+### Stream in browser
+
+```php
+return Pdf::loadView('pdf.invoice', ['invoice' => $invoice])
+    ->stream('invoice.pdf');
+```
+
+### Save to disk
+
+```php
+Pdf::loadHtml('<h1>Hello</h1>')->save(storage_path('app/reports/hello.pdf'));
 ```
 
 ---
 
 ## Configuration
 
-After publishing, you’ll get a config file at `config/pdf.php`:
+`config/pdf.php`
+
+- `driver` → default active driver
+- `fallback_driver` → used if the requested/default driver is unavailable
+- `throw_on_missing_driver_dependency` → strict dependency checks
+- `drivers` → per-driver options and paper defaults
+- `custom_drivers` → map of `name => DriverClass`
+
+Example:
 
 ```php
 return [
+    'driver' => env('PDF_DRIVER', 'mpdf'),
+    'fallback_driver' => env('PDF_FALLBACK_DRIVER', 'mpdf'),
+    'throw_on_missing_driver_dependency' => true,
 
-    'driver' => env('PDF_DRIVER', 'mpdf'), // dompdf|mpdf|html2pdf
-
-    'drivers' => [
-
-        'dompdf' => [
-            'options' => [
-                'isHtml5ParserEnabled' => true,
-                'isRemoteEnabled' => true,
-                'defaultFont' => 'DejaVu Sans',
-            ],
-            'paper' => ['size' => 'A4', 'orientation' => 'portrait'],
-        ],
-
-        'mpdf' => [
-            'options' => [
-                'mode' => 'utf-8',
-                'format' => 'A4',
-                'tempDir' => storage_path('app/mpdf-temp'),
-                'default_font' => 'dejavusans',
-            ],
-            'paper' => ['size' => 'A4', 'orientation' => 'landscape'],
-        ],
-
-        'html2pdf' => [
-            'options' => [
-                'format' => 'A4',
-                'orientation' => 'P',
-                'language' => 'en',
-                'unicode' => true,
-                'encoding' => 'UTF-8',
-                'margins' => [10, 10, 10, 10],
-            ],
-            'paper' => ['size' => 'A4', 'orientation' => 'portrait'],
-        ],
-
+    'custom_drivers' => [
+        // 'snappy' => App\Pdf\SnappyDriver::class,
     ],
-
 ];
 ```
 
 ---
 
-## Usage
-
-### Basic Example
+## Driver Switching
 
 ```php
-use Curiousteam\LaravelPdfDrivers\Facades\Pdf;
-
-Route::get('/download-report', function () {
-    $html = view('templates.pdf.reports.example', ['title' => 'Laravel PDF Driver'])->render();
-
-    return Pdf::loadHTML($html)
-        ->download('report.pdf');
-});
+return Pdf::driver('dompdf')
+    ->loadView('pdf.invoice', compact('invoice'))
+    ->download('invoice.pdf');
 ```
 
-### Streaming PDF in Browser
+Or with environment:
 
-```php
-return Pdf::loadView('templates.pdf.reports.invoice', ['invoice' => $invoice])
-    ->stream('invoice.pdf');
-```
-
-### Saving PDF to Disk
-
-```php
-Pdf::loadHTML('<h1>Hello CuriousTeam</h1>')
-    ->save(storage_path('app/reports/hello.pdf'));
+```env
+PDF_DRIVER=html2pdf
+PDF_FALLBACK_DRIVER=mpdf
 ```
 
 ---
 
-## Switching Drivers
+## Custom Driver
 
-Default installed driver is: **mpdf**
+Any custom class must implement:
 
-To use other driver (```Dompdf\Dompdf``` or ```Spipu\Html2Pdf```), you need to install the package via composer first:
+`Curiousteam\LaravelPdfDrivers\Contracts\PdfDriverInterface`
 
-```bash
-composer require dompdf/dompdf
-```
-
-Or,
-
-
-```bash
-composer require spipu/html2pdf
-```
-
-Then, you can easily switch drivers at runtime:
+Then register it:
 
 ```php
-$pdf = Pdf::driver('dompdf')
-    ->loadView('reports.test')
-    ->download('test.pdf');
+'custom_drivers' => [
+    'memory' => App\Pdf\MemoryDriver::class,
+],
 ```
 
-Or, even dynamically in `.env`:
+Use it:
 
-```env
-PDF_DRIVER=dompdf
+```php
+Pdf::driver('memory')->loadHtml('<h1>Hi</h1>')->save('/tmp/test.pdf');
 ```
+
+---
+
+## Documentation
+
+For full setup guides and examples, see:
+
+- [Documentation Index](docs/README.md)
+- [Modern Usage Guide](docs/guide.md)
+
+---
 
 ## Testing
 
@@ -148,23 +150,12 @@ PDF_DRIVER=dompdf
 composer test
 ```
 
+---
+
 ## Changelog
 
-Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
-
-## Contributing
-
-Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
-
-## Security Vulnerabilities
-
-Please review [our security policy](../../security/policy) on how to report security vulnerabilities.
-
-## Credits
-
-- [Curious Team](https://github.com/curiousteam)
-- [All Contributors](../../contributors)
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-The MIT License (MIT). Please see [License File](LICENSE.md) for more information.
+MIT. See [LICENSE.md](LICENSE.md).
